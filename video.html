@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Creator Videos</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#0e1424;color:#eef2ff}
+main{max-width:560px;margin:auto;padding:16px}
+h1{color:#f2b63d;margin:8px 0}
+input,button{box-sizing:border-box;width:100%;font:inherit;padding:12px;margin:4px 0;border-radius:10px;border:1px solid #26325a;background:#172038;color:#eef2ff}
+button{background:#f2b63d;color:#14182b;border:0;font-weight:600}
+.card{background:#172038;border:1px solid #26325a;border-radius:14px;overflow:hidden;margin:12px 0}
+.card img,iframe{width:100%;aspect-ratio:16/9;display:block;object-fit:cover;border:0}
+.card div{padding:10px;overflow-wrap:anywhere}
+small{color:#9aa7c7}
+</style></head><body><main>
+<h1>Creator Videos</h1>
+<div id="box"></div>
+<div id="player"></div>
+<div id="list">Loading...</div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig={apiKey:"PASTE",authDomain:"PASTE",projectId:"PASTE",appId:"PASTE"};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(),db=firebase.firestore();
+const $=id=>document.getElementById(id);
+let user=null,name="";
+const run=async f=>{try{await f()}catch(e){alert(e.message)}};
+
+auth.onAuthStateChanged(u=>{user=u;drawBox();load()});
+
+function drawBox(){
+  const b=$("box");b.textContent="";
+  const mk=(tag,ph,type)=>{const e=document.createElement(tag);if(ph)e.placeholder=ph;if(type)e.type=type;return e};
+  const btn=(t,f)=>{const e=document.createElement("button");e.textContent=t;e.onclick=()=>run(f);return e};
+  if(!user){
+    const n=mk("input","Your name (new users)"),em=mk("input","Email","email"),pw=mk("input","Password (6+ characters)","password");
+    b.append(n,em,pw,
+      btn("Log in",()=>auth.signInWithEmailAndPassword(em.value.trim(),pw.value)),
+      btn("Sign up",async()=>{name=n.value.trim()||"Creator";const c=await auth.createUserWithEmailAndPassword(em.value.trim(),pw.value);await c.user.updateProfile({displayName:name})}));
+    return;
+  }
+  const t=mk("input","Video title"),l=mk("input","Paste your YouTube link");
+  b.append(t,l,
+    btn("Share video",async()=>{
+      const m=l.value.match(/(?:youtu\.be\/|[?&]v=|shorts\/|live\/)([\w-]{11})/);
+      if(!m)throw new Error("Paste a valid YouTube video link.");
+      await db.collection("videos").add({uid:user.uid,by:user.displayName||"Creator",title:(t.value.trim()||"My video").slice(0,100),vid:m[1],created:firebase.firestore.FieldValue.serverTimestamp()});
+      t.value=l.value="";load()}),
+    btn("Log out",()=>auth.signOut()));
+}
+
+function play(id){
+  $("player").innerHTML='<iframe src="https://www.youtube.com/embed/'+id+'?autoplay=1" allow="autoplay; encrypted-media; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>';
+  scrollTo(0,0);
+}
+
+async function load(){
+  const s=await db.collection("videos").orderBy("created","desc").limit(50).get();
+  const list=$("list");list.textContent="";
+  if(s.empty){list.textContent="No videos yet. Share the first one.";return}
+  s.docs.forEach(d=>{
+    const v=d.data(),card=document.createElement("div");card.className="card";
+    const img=document.createElement("img");img.src="https://i.ytimg.com/vi/"+encodeURIComponent(v.vid)+"/hqdefault.jpg";img.alt="";
+    const info=document.createElement("div");
+    const t=document.createElement("b");t.textContent=v.title;
+    const by=document.createElement("small");by.textContent=" by "+v.by;
+    info.append(t,document.createElement("br"),by);
+    card.append(img,info);
+    card.onclick=()=>play(v.vid);
+    if(user&&user.uid===v.uid){
+      const x=document.createElement("button");x.textContent="Remove my video";
+      x.onclick=e=>{e.stopPropagation();run(async()=>{await d.ref.delete();load()})};
+      card.append(x);
+    }
+    list.append(card);
+  });
+}
+</script></body></html>
